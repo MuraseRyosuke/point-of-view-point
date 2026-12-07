@@ -1,0 +1,138 @@
+{
+  "actionRestoring": {
+    "description": "Toolbar tooltip while a restore is running",
+    "message": "Point of View Point: flying back to your point of view…"
+  },
+  "extDescription": {
+    "description": "Extension description",
+    "message": "Get back to where you were in your YouTube watch history, even after opening a video and pressing Back."
+  },
+  "extName": {
+    "description": "Extension name",
+    "message": "Point of View Point"
+  },
+  "popupMemoryLabel": {
+    "description": "Popup: position memory label",
+    "message": "Position memory"
+  },
+  "popupNoRecord": {
+    "description": "Popup: no status recorded yet",
+    "message": "Nothing recorded yet"
+  },
+  "popupNoSaved": {
+    "description": "Popup: no saved position",
+    "message": "No checkpoint saved yet"
+  },
+  "popupPruneOffDesc": {
+    "description": "Popup: prune off description",
+    "message": "Pruned ranges stay blank until you reload. This is the safe choice if you scroll back through your history. The tab will use more memory."
+  },
+  "popupPruneSafeDesc": {
+    "description": "Popup: prune safety valve description",
+    "message": "Prunes only past 1,500 entries, keeping the top 500. Pruned ranges stay blank until you reload."
+  },
+  "popupPruneStrongDesc": {
+    "description": "Popup: prune aggressive description",
+    "message": "Prunes past 250 entries, keeping the top 80. Prioritizes memory savings. Pruned ranges stay blank until you reload."
+  },
+  "popupResume": {
+    "description": "Popup: resume button",
+    "message": "Back to the last checkpoint"
+  },
+  "popupResumeFailed": {
+    "description": "Popup: could not reach the history page",
+    "message": "Couldn't reach the History page"
+  },
+  "popupResumeNeedHistory": {
+    "description": "Popup: resume disabled because not on history page",
+    "message": "Open the History page, then press this"
+  },
+  "popupResumeOff": {
+    "description": "Popup: resume disabled because memory is off",
+    "message": "Turn position memory on to use this"
+  },
+  "popupResuming": {
+    "description": "Popup: restoring note",
+    "message": "Flying back to your point of view… (continues even if you close this popup)"
+  },
+  "popupSavedAt": {
+    "description": "Popup: saved at time, near section",
+    "message": "Checkpoint saved at $1 (near $2)"
+  },
+  "popupSavedAtNoSection": {
+    "description": "Popup: saved at time",
+    "message": "Checkpoint saved at $1"
+  },
+  "popupStatsLine": {
+    "description": "Popup: detected entries line",
+    "message": "$1 entries detected"
+  },
+  "popupSegOff": {
+    "description": "Popup: pruning segment",
+    "message": "Off"
+  },
+  "popupSegSafe": {
+    "description": "Popup: pruning segment",
+    "message": "Safety"
+  },
+  "popupSegStrong": {
+    "description": "Popup: pruning segment",
+    "message": "Strong"
+  },
+  "popupStatsPruned": {
+    "description": "Popup: pruned entries suffix",
+    "message": " / $1 pruned"
+  },
+  "popupTurnedOff": {
+    "description": "Popup: status after turning off",
+    "message": "Position memory is off. The checkpoint was erased too."
+  },
+  "popupTurnedOn": {
+    "description": "Popup: status after turning on",
+    "message": "Position memory is on. Dropping checkpoints from here."
+  },
+  "statusNotFound": {
+    "description": "Status: not found",
+    "message": "That point couldn't be found"
+  },
+  "statusPruned": {
+    "description": "Status: pruned",
+    "message": "Pruned older entries above this point to lighten the tab"
+  },
+  "statusRestored": {
+    "description": "Status: restored, with saved and found sections",
+    "message": "Back at your point of view (saved: $1 → found: $2)"
+  },
+  "statusRestoredAnother": {
+    "description": "Status: restored, but the same sequence appeared more than once and the closest one was picked",
+    "message": "Back at another view point (saved: $1 → found: $2)"
+  },
+  "popupTabCheckpoint": {
+    "description": "Popup: tab label",
+    "message": "Checkpoint"
+  },
+  "popupTabPrune": {
+    "description": "Popup: tab label",
+    "message": "Pruning"
+  },
+  "statusSaveFailed": {
+    "description": "Status: could not save for this video",
+    "message": "Couldn't drop a checkpoint for this video"
+  },
+  "statusSaved": {
+    "description": "Status: position saved",
+    "message": "Checkpoint dropped"
+  },
+  "statusSearching": {
+    "description": "Status: searching",
+    "message": "Finding your point of view…"
+  },
+  "statusFlying": {
+    "description": "Status: found, now warping to the point",
+    "message": "Flying back to your point of view…"
+  },
+  "statusUnknown": {
+    "description": "Status: unknown section",
+    "message": "unknown"
+  }
+}

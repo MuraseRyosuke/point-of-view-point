@@ -1,0 +1,138 @@
+{
+  "actionRestoring": {
+    "description": "Toolbar tooltip while a restore is running",
+    "message": "Point of View Point：ポイントへ飛んでいます…"
+  },
+  "extDescription": {
+    "description": "Extension description",
+    "message": "YouTubeの視聴履歴で、動画を開いて「戻る」を押しても、元の位置に戻れるようにする拡張機能です。"
+  },
+  "extName": {
+    "description": "Extension name",
+    "message": "Point of View Point"
+  },
+  "popupMemoryLabel": {
+    "description": "Popup: position memory label",
+    "message": "位置記憶"
+  },
+  "popupNoRecord": {
+    "description": "Popup: no status recorded yet",
+    "message": "まだ記録がありません"
+  },
+  "popupNoSaved": {
+    "description": "Popup: no saved position",
+    "message": "チェックポイントはまだありません"
+  },
+  "popupPruneOffDesc": {
+    "description": "Popup: prune off description",
+    "message": "間引きした区間は、リロードするまで空白のままになります。履歴を遡る使い方では、この設定が安全です。その分、タブは重くなります"
+  },
+  "popupPruneSafeDesc": {
+    "description": "Popup: prune safety valve description",
+    "message": "通常は間引きせず、1500件を超えたときだけ、上の500件を残して間引きます。間引いた区間は、リロードするまで空白のままになります"
+  },
+  "popupPruneStrongDesc": {
+    "description": "Popup: prune aggressive description",
+    "message": "250件を超えたら、上の80件を残して間引きます。メモリの節約を優先する設定です。間引いた区間は、リロードするまで空白のままになります"
+  },
+  "popupResume": {
+    "description": "Popup: resume button",
+    "message": "チェックポイントに戻る"
+  },
+  "popupResumeFailed": {
+    "description": "Popup: could not reach the history page",
+    "message": "履歴ページに接続できませんでした"
+  },
+  "popupResumeNeedHistory": {
+    "description": "Popup: resume disabled because not on history page",
+    "message": "履歴ページを開いた状態で押してください"
+  },
+  "popupResumeOff": {
+    "description": "Popup: resume disabled because memory is off",
+    "message": "位置記憶が OFF の間は戻れません"
+  },
+  "popupResuming": {
+    "description": "Popup: restoring note",
+    "message": "ポイントへ飛んでいます…（ポップアップを閉じても続行します）"
+  },
+  "popupSavedAt": {
+    "description": "Popup: saved at time, near section",
+    "message": "$1 のチェックポイント（$2 付近）"
+  },
+  "popupSavedAtNoSection": {
+    "description": "Popup: saved at time",
+    "message": "$1 のチェックポイント"
+  },
+  "popupStatsLine": {
+    "description": "Popup: detected entries line",
+    "message": "検出エントリ $1件"
+  },
+  "popupSegOff": {
+    "description": "Popup: pruning segment",
+    "message": "しない"
+  },
+  "popupSegSafe": {
+    "description": "Popup: pruning segment",
+    "message": "安全弁"
+  },
+  "popupSegStrong": {
+    "description": "Popup: pruning segment",
+    "message": "しっかり"
+  },
+  "popupStatsPruned": {
+    "description": "Popup: pruned entries suffix",
+    "message": " ／ 軽量化済み $1件"
+  },
+  "popupTurnedOff": {
+    "description": "Popup: status after turning off",
+    "message": "位置記憶をOFFにしました。チェックポイントも消しました"
+  },
+  "popupTurnedOn": {
+    "description": "Popup: status after turning on",
+    "message": "位置記憶をONにしました。ここからチェックポイントをドロップしていきます"
+  },
+  "statusNotFound": {
+    "description": "Status: not found",
+    "message": "ポイントが見つかりませんでした"
+  },
+  "statusPruned": {
+    "description": "Status: pruned",
+    "message": "このポイントより上の古いエントリを間引いて、このタブを軽量化しました"
+  },
+  "statusRestored": {
+    "description": "Status: restored, with saved and found sections",
+    "message": "ポイントに戻りました（保存: $1 → 発見: $2）"
+  },
+  "statusRestoredAnother": {
+    "description": "Status: restored, but the same sequence appeared more than once and the closest one was picked",
+    "message": "もうひとつのポイントに戻りました（保存: $1 → 発見: $2）"
+  },
+  "popupTabCheckpoint": {
+    "description": "Popup: tab label",
+    "message": "チェックポイント"
+  },
+  "popupTabPrune": {
+    "description": "Popup: tab label",
+    "message": "軽量化"
+  },
+  "statusSaveFailed": {
+    "description": "Status: could not save for this video",
+    "message": "この動画ではチェックポイントをドロップできませんでした"
+  },
+  "statusSaved": {
+    "description": "Status: position saved",
+    "message": "チェックポイントをドロップしました"
+  },
+  "statusSearching": {
+    "description": "Status: searching",
+    "message": "ポイントを探しています…"
+  },
+  "statusFlying": {
+    "description": "Status: found, now warping to the point",
+    "message": "ポイントへ飛んでいます…"
+  },
+  "statusUnknown": {
+    "description": "Status: unknown section",
+    "message": "不明"
+  }
+}
