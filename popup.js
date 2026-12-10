@@ -177,7 +177,13 @@ async function init() {
   // ポップアップを開いている間のライブ更新（復元中の脈動表示など）
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes[STATUS_KEY]) renderStatus(changes[STATUS_KEY].newValue);
+    if (changes[STATUS_KEY]) {
+      renderStatus(changes[STATUS_KEY].newValue);
+      // 復元が終わったら、ボタンの下の「飛んでいます…」も消して
+      // ボタンの状態を戻す（終わった状態に合わせて再描画する）
+      const kind = changes[STATUS_KEY].newValue && changes[STATUS_KEY].newValue.kind;
+      if (kind === 'restored' || kind === 'failed') refreshSaved();
+    }
     if (changes[STATS_KEY]) renderStats(changes[STATS_KEY].newValue);
     if (changes[STORAGE_KEY] || changes[CLICK_KEY] || changes[MANUAL_KEY]) {
       refreshSaved();
@@ -197,8 +203,10 @@ async function init() {
     $('resume-note').textContent = t('popupResuming');
     try {
       // 応答は復元の完了まで返らないことがある。閉じても処理は続く。
+      // 応答が返った時点でも、注記とボタンの状態を終わった状態に戻す。
       chrome.tabs.sendMessage(tab.id, { type: 'povp-resume' }, () => {
         void chrome.runtime.lastError;
+        refreshSaved();
       });
     } catch {
       $('resume-note').textContent = t('popupResumeFailed');

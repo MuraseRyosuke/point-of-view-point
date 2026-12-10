@@ -37,7 +37,10 @@
 //     履歴での通常クリックは履歴タブを残したまま、動画を
 //     バックグラウンドタブで開く（background 経由で開き、切り替える
 //     までミュートする）。そもそも履歴タブが遷移しないので、位置を
-//     失う事故自体が起きにくくなる。
+//     失う事故自体が起きにくくなる。この開き方でドロップした
+//     チェックポイント (viaNewTab) は自動復元には使わず、ポップ
+//     アップのボタンで戻る専用にする（履歴タブ側で遷移して戻って
+//     きても飛ばない）。
 //   - 手動チェックポイント (MANUAL_KEY): 履歴エントリの右クリック
 //     メニューから明示的にドロップする目印。失効はなく、位置記憶の
 //     ON/OFF 切り替えでも消えない（ブックマーク扱い）。自動復元には
@@ -485,6 +488,10 @@
           section: sectionLabelOf(entries[anchorIdx].el),
           approxIndex: anchorIdx,
           savedAt: Date.now(),
+          // 新しいタブで開くクリックなら、ボタンで戻る専用の目印にする
+          ...(openInNewTab && isPlainClick(ev) && lastShelfHref
+            ? { viaNewTab: true }
+            : {}),
         },
         CLICK_KEY
       );
@@ -559,6 +566,10 @@
         return;
       }
 
+      // このクリックが「新しいタブで開く」に横取りされるかどうか。
+      // 横取りされる場合、そのチェックポイントは自動復元の対象から
+      // 外し、ポップアップのボタンで戻る専用にする。
+      const viaNewTab = openInNewTab && isPlainClick(ev);
       if (enabled) {
         // クリックした動画の「直後」の並びをアンカーにする
         let ids = entries.slice(idx + 1, idx + 1 + SEQ_LEN).map((e) => e.id);
@@ -578,6 +589,7 @@
               section: sectionLabelOf(entries[Math.min(anchorIdx, entries.length - 1)].el),
               approxIndex: anchorIdx,
               savedAt: Date.now(),
+              ...(viaNewTab ? { viaNewTab: true } : {}),
             },
             CLICK_KEY
           );
@@ -593,7 +605,7 @@
       }
       // 「新しいタブで開く」が ON で通常クリックなら、履歴タブは
       // 残して動画をバックグラウンドタブで開く（そもそも遷移しない）
-      if (openInNewTab && isPlainClick(ev)) {
+      if (viaNewTab) {
         ev.preventDefault();
         ev.stopImmediatePropagation();
         openVideoInBackground(link.href);
@@ -934,7 +946,10 @@
     const clickAnchor = await load(CLICK_KEY);
     if (clickAnchor && clickAnchor.ids && clickAnchor.ids.length) {
       if (Date.now() - (clickAnchor.savedAt || 0) < CLICK_TTL_MS) {
-        if (mayAutoRestore) {
+        // 「新しいタブで開く」でドロップしたチェックポイントは、
+        // 自動では戻らない（履歴タブはそもそも動いていないので、
+        // 戻る先は本人がボタンを押したときにだけ使う）。
+        if (mayAutoRestore && !clickAnchor.viaNewTab) {
           console.info('[Point of View Point] click anchor found; restoring');
           setTimeout(async () => {
             const ok = await restore(clickAnchor);

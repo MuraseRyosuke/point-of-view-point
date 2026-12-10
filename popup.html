@@ -96,6 +96,9 @@
     margin-top: 16px;
   }
   .switch-row .label { font-size: 14.5px; font-weight: 600; }
+  /* 副次的な動作トグル（主トグルの下に、同じ中央揃えで一段落とす） */
+  .switch-row.sub { margin-top: 10px; }
+  .switch-row.sub .label { font-size: 13.5px; font-weight: 500; }
 
   /* M3 スイッチ（52x32、ON でハンドルが大きくなる＋チェック） */
   .switch { position: relative; width: 52px; height: 32px; flex: none; }
@@ -241,15 +244,6 @@
   }
   .resume-note { margin-top: 8px; }
 
-  /* 任意設定の行（ラベル＋スイッチ） */
-  .opt-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 14px;
-  }
-  .opt-label { font-size: 13.5px; font-weight: 500; }
   .text-btn {
     display: block;
     margin: 8px 0 0 auto;
@@ -286,6 +280,14 @@
     </label>
   </div>
 
+  <div class="switch-row sub">
+    <div class="label" id="newtab-label" data-i18n="popupNewTabLabel">動画を新しいタブで開く</div>
+    <label class="switch">
+      <input type="checkbox" id="newtab">
+      <span class="track"><span class="handle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span></span>
+    </label>
+  </div>
+
   <div class="hero">
     <div class="status-line">
       <span class="state-dot" id="status-dot"></span>
@@ -307,13 +309,6 @@
     <button type="button" class="text-btn" id="clear-manual" data-i18n="popupClearManual" hidden>手動チェックポイントを消す</button>
     <button class="resume" id="resume" data-i18n="popupResume">チェックポイントに戻る</button>
     <div class="note resume-note" id="resume-note"></div>
-    <div class="opt-row">
-      <div class="opt-label" id="newtab-label" data-i18n="popupNewTabLabel">動画を新しいタブで開く</div>
-      <label class="switch">
-        <input type="checkbox" id="newtab">
-        <span class="track"><span class="handle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span></span>
-      </label>
-    </div>
   </section>
 
   <section id="panel-prune" hidden>
