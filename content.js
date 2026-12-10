@@ -33,6 +33,15 @@
 //   - UI はポップアップが担う。ページ内は復元中だけ小さなピルを
 //     出し、ツールバーのバッジとツールチップがその代替になる。
 //     状態は STATUS_KEY に書き、ポップアップが表示する。
+//   - 「新しいタブで開く」(NEWTAB_KEY、任意・既定 OFF): ON の間、
+//     履歴での通常クリックは履歴タブを残したまま、動画を
+//     バックグラウンドタブで開く（background 経由で開き、切り替える
+//     までミュートする）。そもそも履歴タブが遷移しないので、位置を
+//     失う事故自体が起きにくくなる。
+//   - 手動チェックポイント (MANUAL_KEY): 履歴エントリの右クリック
+//     メニューから明示的にドロップする目印。失効はなく、位置記憶の
+//     ON/OFF 切り替えでも消えない（ブックマーク扱い）。自動復元には
+//     使わず、ポップアップのボタンからの復元でのみ最優先で使う。
 //   - 履歴エントリは yt-lockup-view-model 要素（v0.11 で実測）。
 //     日付セクションは ytd-item-section-renderer で、「今日」「昨日」
 //     は絶対日付に直してから保存する。
@@ -47,6 +56,8 @@
   const CLICK_KEY = 'povpClickAnchorV1'; // クリックアンカー専用（v0.12）
   const CLICK_TTL_MS = 2 * 60 * 60 * 1000; // クリックアンカーの有効期限
   const ENABLED_KEY = 'povpEnabledV1';
+  const MANUAL_KEY = 'povpManualAnchorV1'; // 手動チェックポイント（失効なし）
+  const NEWTAB_KEY = 'povpNewTabV1';       // 動画を新しいタブで開く（既定 OFF）
   const PRUNE_KEY = 'povpPruneModeV1'; // 'off' | 'safe' | 'strong'（既定 'off'。間引きした区間はリロードまで空白になるため）
   const STATUS_KEY = 'povpStatusV1';   // ポップアップ表示用の最新状態 { text, at }
   const STATS_KEY = 'povpStatsV1';     // ポップアップ表示用の件数 { detected, pruned, at }
@@ -64,6 +75,9 @@
   let restoring = false;
   let navFinishCount = 0;          // yt-navigate-finish の発火回数（初回は初期表示）
   let enabled = false;             // 既定は OFF。storage から読み込んで確定する
+  let openInNewTab = false;        // 既定は OFF。storage から読み込んで確定する
+  let lastContextAnchor = null;    // 右クリックされたエントリから作った手動アンカー候補
+  let lastShelfHref = null;        // 棚フォールバックで拾った動画リンクの URL
   let pruneMode = 'off';           // 既定は 'off'。storage から読み込んで確定する
   let prunedTotal = 0;             // このページで軽量化した件数
   let pruneStatusShown = false;
@@ -295,6 +309,16 @@
     });
   }
 
+  function loadNewTab() {
+    return new Promise((res) => {
+      try {
+        chrome.storage.local.get(NEWTAB_KEY, (r) => res(!!r[NEWTAB_KEY]));
+      } catch {
+        res(false);
+      }
+    });
+  }
+
   // ポップアップや別タブでの切り替えに追従する
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -306,6 +330,9 @@
       if (changes[PRUNE_KEY]) {
         const v = changes[PRUNE_KEY].newValue;
         pruneMode = v === 'safe' || v === 'strong' ? v : 'off';
+      }
+      if (changes[NEWTAB_KEY]) {
+        openInNewTab = !!changes[NEWTAB_KEY].newValue;
       }
     });
   } catch {
@@ -332,9 +359,36 @@
   // このスクリプトに依頼する。
   try {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-      if (!msg || msg.type !== 'povp-resume') return;
+      if (!msg) return;
+      // 右クリックメニューからの手動ドロップ依頼（background 経由）。
+      // 直前の contextmenu で控えたエントリを、そのまま手動
+      // チェックポイントとして保存する。位置記憶の ON/OFF は問わない
+      // （本人が明示的にドロップするブックマーク扱いのため）。
+      if (msg.type === 'povp-drop-manual') {
+        if (!isHistoryPage() || !lastContextAnchor) {
+          sendResponse({ ok: false, reason: 'no-target' });
+          return;
+        }
+        save({ ...lastContextAnchor, savedAt: Date.now() }, MANUAL_KEY);
+        setStatus(t('statusManualSaved'), 'saved');
+        sendResponse({ ok: true });
+        return;
+      }
+      if (msg.type !== 'povp-resume') return;
       (async () => {
-        if (!enabled || !isHistoryPage()) {
+        if (!isHistoryPage()) {
+          sendResponse({ ok: false, reason: 'not-ready' });
+          return;
+        }
+        // 手動チェックポイントがあれば最優先（明示的にドロップした
+        // 目印なので、位置記憶が OFF でもボタンの一押しで戻れる）。
+        const manual = await load(MANUAL_KEY);
+        if (manual && manual.ids && manual.ids.length) {
+          const ok = await restore(manual);
+          sendResponse({ ok });
+          return;
+        }
+        if (!enabled) {
           sendResponse({ ok: false, reason: 'not-ready' });
           return;
         }
@@ -375,6 +429,7 @@
     let node = null;
     let hasVideoLink = false;
     let crossesShadow = false;
+    lastShelfHref = null;
     try {
       const path = ev.composedPath ? ev.composedPath() : [];
       for (const n of path) {
@@ -384,6 +439,7 @@
           /watch\?v=|\/shorts\//.test(n.getAttribute('href') || '')
         ) {
           hasVideoLink = true;
+          if (!lastShelfHref && n.href) lastShelfHref = n.href;
         }
         if (n.getRootNode && n.getRootNode() instanceof ShadowRoot) {
           crossesShadow = true;
@@ -421,35 +477,66 @@
       ids = entries.slice(anchorIdx).map((e) => e.id);
     }
     if (!ids.length) return false;
-    save(
-      {
-        ids,
-        kind: 'click-shelf',
-        section: sectionLabelOf(entries[anchorIdx].el),
-        approxIndex: anchorIdx,
-        savedAt: Date.now(),
-      },
-      CLICK_KEY
-    );
-    console.info('[Point of View Point] shelf anchor saved:', ids.length, 'ids');
-    setStatus(t('statusSaved'), 'saved');
+    if (enabled) {
+      save(
+        {
+          ids,
+          kind: 'click-shelf',
+          section: sectionLabelOf(entries[anchorIdx].el),
+          approxIndex: anchorIdx,
+          savedAt: Date.now(),
+        },
+        CLICK_KEY
+      );
+      console.info('[Point of View Point] shelf anchor saved:', ids.length, 'ids');
+      setStatus(t('statusSaved'), 'saved');
+    }
     return true;
+  }
+
+  // 修飾キーなしの通常クリックかどうか。中クリックや Cmd+クリックは
+  // ブラウザ標準の「新しいタブで開く」に任せる。
+  function isPlainClick(ev) {
+    return (
+      ev.button === 0 &&
+      !ev.ctrlKey &&
+      !ev.metaKey &&
+      !ev.shiftKey &&
+      !ev.altKey
+    );
+  }
+
+  // 動画をバックグラウンドタブで開くよう background に依頼する
+  function openVideoInBackground(url) {
+    try {
+      chrome.runtime.sendMessage({ type: 'povp-open-tab', url });
+    } catch {
+      /* background がいない場合は何もしない */
+    }
   }
 
   // 動画リンクのクリック（キャプチャ段階で拾うので SPA 遷移前でも記録できる）
   document.addEventListener(
     'click',
     (ev) => {
-      if (!isHistoryPage() || !enabled) return;
+      if (!isHistoryPage()) return;
+      if (!enabled && !openInNewTab) return;
       const link = ev.target.closest(
         'a#thumbnail, a#video-title, a[href*="watch?v="], a[href*="/shorts/"]'
       );
       if (!link) {
         // 棚の中のショート等、通常経路で拾えないクリックの受け皿
-        if (tryShelfAnchor(ev)) return;
+        if (tryShelfAnchor(ev)) {
+          if (openInNewTab && isPlainClick(ev) && lastShelfHref) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            openVideoInBackground(lastShelfHref);
+          }
+          return;
+        }
         // エントリ要素の中のクリックなのにリンクが取れなかった場合は、
         // 無言で失敗せず知らせる（棚ショート等の構造把握のため）
-        if (ev.target.closest(ENTRY_SELECTORS)) {
+        if (enabled && ev.target.closest(ENTRY_SELECTORS)) {
           setStatus(t('statusSaveFailed'), 'info');
         }
         return;
@@ -461,39 +548,95 @@
         : -1;
       if (idx < 0) idx = entries.findIndex((e) => e.el.contains(link));
       if (idx < 0) {
-        if (tryShelfAnchor(ev)) return;
+        if (tryShelfAnchor(ev)) {
+          if (openInNewTab && isPlainClick(ev)) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            openVideoInBackground(link.href);
+          }
+          return;
+        }
         return;
       }
 
-      // クリックした動画の「直後」の並びをアンカーにする
-      let ids = entries.slice(idx + 1, idx + 1 + SEQ_LEN).map((e) => e.id);
-      let kind = 'click';
-      let anchorIdx = idx + 1;
-      if (ids.length === 0) {
-        // 一番最後のエントリをクリックした場合だけ、手前の並びで代用
-        ids = entries.slice(Math.max(0, idx - SEQ_LEN), idx).map((e) => e.id);
-        kind = 'click-tail';
-        anchorIdx = Math.max(0, idx - SEQ_LEN);
+      if (enabled) {
+        // クリックした動画の「直後」の並びをアンカーにする
+        let ids = entries.slice(idx + 1, idx + 1 + SEQ_LEN).map((e) => e.id);
+        let kind = 'click';
+        let anchorIdx = idx + 1;
+        if (ids.length === 0) {
+          // 一番最後のエントリをクリックした場合だけ、手前の並びで代用
+          ids = entries.slice(Math.max(0, idx - SEQ_LEN), idx).map((e) => e.id);
+          kind = 'click-tail';
+          anchorIdx = Math.max(0, idx - SEQ_LEN);
+        }
+        if (ids.length) {
+          save(
+            {
+              ids,
+              kind,
+              section: sectionLabelOf(entries[Math.min(anchorIdx, entries.length - 1)].el),
+              approxIndex: anchorIdx,
+              savedAt: Date.now(),
+            },
+            CLICK_KEY
+          );
+          // 保存できたことを目に見える形で返す（診断も兼ねる）
+          console.info(
+            '[Point of View Point] click anchor saved:',
+            ids.length,
+            'ids / section =',
+            sectionLabelOf(entries[Math.min(anchorIdx, entries.length - 1)].el)
+          );
+          setStatus(t('statusSaved'), 'saved');
+        }
       }
-      if (!ids.length) return;
-      save(
-        {
-          ids,
-          kind,
-          section: sectionLabelOf(entries[Math.min(anchorIdx, entries.length - 1)].el),
-          approxIndex: anchorIdx,
-          savedAt: Date.now(),
-        },
-        CLICK_KEY
-      );
-      // 保存できたことを目に見える形で返す（診断も兼ねる）
-      console.info(
-        '[Point of View Point] click anchor saved:',
-        ids.length,
-        'ids / section =',
-        sectionLabelOf(entries[Math.min(anchorIdx, entries.length - 1)].el)
-      );
-      setStatus(t('statusSaved'), 'saved');
+      // 「新しいタブで開く」が ON で通常クリックなら、履歴タブは
+      // 残して動画をバックグラウンドタブで開く（そもそも遷移しない）
+      if (openInNewTab && isPlainClick(ev)) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        openVideoInBackground(link.href);
+      }
+    },
+    true
+  );
+
+  // 右クリックされたエントリを、手動チェックポイントの候補として
+  // 控える。実際の保存は、右クリックメニューの項目が選ばれたときに
+  // background から届く povp-drop-manual で行う。
+  document.addEventListener(
+    'contextmenu',
+    (ev) => {
+      if (!isHistoryPage()) return;
+      const entryEl =
+        ev.target && ev.target.closest
+          ? ev.target.closest(ENTRY_SELECTORS)
+          : null;
+      if (!entryEl) {
+        lastContextAnchor = null;
+        return;
+      }
+      const entries = getEntries();
+      const idx = entries.findIndex((e) => e.el === entryEl);
+      if (idx < 0) {
+        lastContextAnchor = null;
+        return;
+      }
+      const ids = entries.slice(idx, idx + SEQ_LEN).map((e) => e.id);
+      if (!ids.length) {
+        lastContextAnchor = null;
+        return;
+      }
+      // 手動の目印は「その動画の位置に戻る」ものなので、クリック
+      // アンカー（次の並び）と違い、その動画自身から始まる並びにする
+      lastContextAnchor = {
+        ids,
+        kind: 'manual',
+        section: sectionLabelOf(entries[idx].el),
+        approxIndex: idx,
+        savedAt: Date.now(),
+      };
     },
     true
   );
@@ -555,9 +698,11 @@
 
     const anchor = await load();
     const clickAnchor = await load(CLICK_KEY);
+    const manualAnchor = await load(MANUAL_KEY);
     const anchorIds = new Set([
       ...(anchor && anchor.ids ? anchor.ids : []),
       ...(clickAnchor && clickAnchor.ids ? clickAnchor.ids : []),
+      ...(manualAnchor && manualAnchor.ids ? manualAnchor.ids : []),
     ]);
     // アンカーに含まれる動画を持つ要素は、他の動画と共有していても
     // 丸ごと残す（棚の一部だけ取り除くことはできないため）
@@ -832,6 +977,7 @@
   async function init() {
     enabled = await loadEnabled();
     pruneMode = await loadPruneMode();
+    openInNewTab = await loadNewTab();
     onHistoryReady();
   }
 

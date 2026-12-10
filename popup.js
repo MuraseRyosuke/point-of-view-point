@@ -6,6 +6,9 @@
 //   povpPruneModeV1 … 'off' | 'safe' | 'strong'
 //   ythAnchorV1     … スクロールアンカー（「前回の位置」）
 //   povpClickAnchorV1 … クリックアンカー
+//   povpManualAnchorV1 … 手動チェックポイント（右クリックでドロップ。
+//     失効なし、ON/OFF でも消えない）
+//   povpNewTabV1    … 動画を新しいタブで開くかどうか
 //   povpStatusV1    … コンテンツスクリプトからの最新状態 { text, at, kind }
 //   povpStatsV1     … 件数 { detected, pruned, at }
 // 「前回の位置に戻る」だけは、履歴タブのコンテンツスクリプトへ
@@ -20,8 +23,13 @@ const STATUS_KEY = 'povpStatusV1';
 const STATS_KEY = 'povpStatsV1';
 const STORAGE_KEY = 'ythAnchorV1';
 const CLICK_KEY = 'povpClickAnchorV1';
+const MANUAL_KEY = 'povpManualAnchorV1';
+const NEWTAB_KEY = 'povpNewTabV1';
 const TAB_KEY = 'povpPopupTabV1';
 const CLICK_TTL_MS = 2 * 60 * 60 * 1000;
+
+let currentEnabled = false;
+let currentOnHistory = false;
 
 const $ = (id) => document.getElementById(id);
 const t = (key, subs) => chrome.i18n.getMessage(key, subs) || key;
@@ -69,11 +77,17 @@ function renderStats(stats) {
   }
 }
 
-function renderSaved(anchor) {
+function renderSaved(anchor, manual) {
   if (anchor && anchor.savedAt) {
-    $('saved').textContent = anchor.section
-      ? t('popupSavedAt', [fmtTime(anchor.savedAt), anchor.section])
-      : t('popupSavedAtNoSection', [fmtTime(anchor.savedAt)]);
+    if (manual) {
+      $('saved').textContent = anchor.section
+        ? t('popupSavedManual', [fmtTime(anchor.savedAt), anchor.section])
+        : t('popupSavedManualNoSection', [fmtTime(anchor.savedAt)]);
+    } else {
+      $('saved').textContent = anchor.section
+        ? t('popupSavedAt', [fmtTime(anchor.savedAt), anchor.section])
+        : t('popupSavedAtNoSection', [fmtTime(anchor.savedAt)]);
+    }
   } else {
     $('saved').textContent = t('popupNoSaved');
   }
@@ -93,9 +107,36 @@ function effectiveAnchor(scrollAnchor, clickAnchor) {
   return scrollAnchor;
 }
 
+function manualOf(r) {
+  const m = r[MANUAL_KEY];
+  return m && m.ids && m.ids.length ? m : null;
+}
+
+// 保存位置の表示と「戻る」ボタンの可否はここに集約する。
+// 戻る先の優先順位はコンテンツスクリプト側と一致させる：
+// 手動チェックポイント → 新鮮なクリックアンカー → スクロールアンカー。
+// 手動チェックポイントは本人が明示的にドロップした目印なので、
+// 位置記憶が OFF でもボタンから戻れる。
 async function refreshSaved() {
-  const r = await chrome.storage.local.get([STORAGE_KEY, CLICK_KEY]);
-  renderSaved(effectiveAnchor(r[STORAGE_KEY], r[CLICK_KEY]));
+  const r = await chrome.storage.local.get([STORAGE_KEY, CLICK_KEY, MANUAL_KEY]);
+  const manual = manualOf(r);
+  const anchor = manual || effectiveAnchor(r[STORAGE_KEY], r[CLICK_KEY]);
+  renderSaved(anchor, !!manual);
+  $('clear-manual').hidden = !manual;
+  const resumeBtn = $('resume');
+  if (!anchor) {
+    resumeBtn.disabled = true;
+    $('resume-note').textContent = '';
+  } else if (!currentEnabled && !manual) {
+    resumeBtn.disabled = true;
+    $('resume-note').textContent = t('popupResumeOff');
+  } else if (!currentOnHistory) {
+    resumeBtn.disabled = true;
+    $('resume-note').textContent = t('popupResumeNeedHistory');
+  } else {
+    resumeBtn.disabled = false;
+    $('resume-note').textContent = '';
+  }
 }
 
 async function refreshDynamic() {
@@ -116,44 +157,41 @@ async function init() {
     STATS_KEY,
     STORAGE_KEY,
     CLICK_KEY,
+    MANUAL_KEY,
+    NEWTAB_KEY,
   ]);
 
   // ON/OFF
   const enabled = !!r[ENABLED_KEY];
+  currentEnabled = enabled;
   $('enabled').checked = enabled;
 
-  // 状態・件数・前回の位置
+  // 「新しいタブで開く」（説明はホバーのツールチップで出す）
+  $('newtab').checked = !!r[NEWTAB_KEY];
+  $('newtab-label').title = t('popupNewTabDesc');
+
+  // 状態・件数
   renderStatus(r[STATUS_KEY]);
   renderStats(r[STATS_KEY]);
-  renderSaved(effectiveAnchor(r[STORAGE_KEY], r[CLICK_KEY]));
 
   // ポップアップを開いている間のライブ更新（復元中の脈動表示など）
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes[STATUS_KEY]) renderStatus(changes[STATUS_KEY].newValue);
     if (changes[STATS_KEY]) renderStats(changes[STATS_KEY].newValue);
-    if (changes[STORAGE_KEY] || changes[CLICK_KEY]) refreshSaved();
+    if (changes[STORAGE_KEY] || changes[CLICK_KEY] || changes[MANUAL_KEY]) {
+      refreshSaved();
+    }
+    if (changes[NEWTAB_KEY]) $('newtab').checked = !!changes[NEWTAB_KEY].newValue;
   });
 
-  // 「前回の位置に戻る」の可否
-  const anchor = effectiveAnchor(r[STORAGE_KEY], r[CLICK_KEY]);
+  // 「チェックポイントに戻る」の可否（表示とあわせて refreshSaved が担う）
   const resumeBtn = $('resume');
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const onHistory =
-    tab && tab.url && tab.url.startsWith('https://www.youtube.com/feed/history');
-  if (!anchor) {
-    resumeBtn.disabled = true;
-    $('resume-note').textContent = '';
-  } else if (!enabled) {
-    resumeBtn.disabled = true;
-    $('resume-note').textContent = t('popupResumeOff');
-  } else if (!onHistory) {
-    resumeBtn.disabled = true;
-    $('resume-note').textContent = t('popupResumeNeedHistory');
-  } else {
-    resumeBtn.disabled = false;
-    $('resume-note').textContent = '';
-  }
+  currentOnHistory = !!(
+    tab && tab.url && tab.url.startsWith('https://www.youtube.com/feed/history')
+  );
+  await refreshSaved();
   resumeBtn.addEventListener('click', async () => {
     resumeBtn.disabled = true;
     $('resume-note').textContent = t('popupResuming');
@@ -202,16 +240,28 @@ async function init() {
   if (savedTab[TAB_KEY] === 'prune') showTab('prune');
 
   // ON/OFF スイッチ
-  // 切り替え時は以前のアンカーを持ち越さない（ON はその瞬間から、
+  // 切り替え時は自動のアンカーを持ち越さない（ON はその瞬間から、
   // OFF は保存済みの位置も消す）— 旧ページ内トグルと同じ意味づけ。
+  // 手動チェックポイントは本人が明示的にドロップした目印なので、
+  // ON/OFF の切り替えでは消さない（消すのは下のボタンから）。
   $('enabled').addEventListener('change', (ev) => {
     const v = ev.target.checked;
+    currentEnabled = v;
     chrome.storage.local.remove([STORAGE_KEY, CLICK_KEY]);
     chrome.storage.local.set({ [ENABLED_KEY]: v });
-    $('saved').textContent = t('popupNoSaved');
-    resumeBtn.disabled = true;
-    $('resume-note').textContent = '';
+    refreshSaved();
     setStatusLocal(v ? t('popupTurnedOn') : t('popupTurnedOff'));
+  });
+
+  // 「新しいタブで開く」スイッチ
+  $('newtab').addEventListener('change', (ev) => {
+    chrome.storage.local.set({ [NEWTAB_KEY]: ev.target.checked });
+  });
+
+  // 手動チェックポイントの消去
+  $('clear-manual').addEventListener('click', async () => {
+    await chrome.storage.local.remove(MANUAL_KEY);
+    refreshSaved();
   });
 }
 

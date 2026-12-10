@@ -11,9 +11,25 @@
     "description": "Extension name",
     "message": "Point of View Point"
   },
+  "menuDropCheckpoint": {
+    "description": "Context menu item: drop a manual checkpoint at the right-clicked history entry",
+    "message": "Drop a checkpoint here"
+  },
+  "popupClearManual": {
+    "description": "Popup: clear the manual checkpoint",
+    "message": "Clear manual checkpoint"
+  },
   "popupMemoryLabel": {
     "description": "Popup: position memory label",
     "message": "Position memory"
+  },
+  "popupNewTabDesc": {
+    "description": "Popup: open-in-new-tab description (tooltip)",
+    "message": "Keeps the History page in place and opens videos in background tabs. Opened tabs stay muted until you switch to them."
+  },
+  "popupNewTabLabel": {
+    "description": "Popup: open videos in a new tab label",
+    "message": "Open videos in a new tab"
   },
   "popupNoRecord": {
     "description": "Popup: no status recorded yet",
@@ -55,6 +71,14 @@
     "description": "Popup: restoring note",
     "message": "Flying back to your point of view… (continues even if you close this popup)"
   },
+  "popupSavedManual": {
+    "description": "Popup: manual checkpoint saved at time, near section",
+    "message": "Manual checkpoint saved at $1 (near $2)"
+  },
+  "popupSavedManualNoSection": {
+    "description": "Popup: manual checkpoint saved at time",
+    "message": "Manual checkpoint saved at $1"
+  },
   "popupSavedAt": {
     "description": "Popup: saved at time, near section",
     "message": "Checkpoint saved at $1 (near $2)"
@@ -90,6 +114,10 @@
   "popupTurnedOn": {
     "description": "Popup: status after turning on",
     "message": "Position memory is on. Dropping checkpoints from here."
+  },
+  "statusManualSaved": {
+    "description": "Status: manual checkpoint saved from the context menu",
+    "message": "Manual checkpoint dropped"
   },
   "statusNotFound": {
     "description": "Status: not found",
