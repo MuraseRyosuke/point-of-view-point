@@ -30,6 +30,7 @@ const CLICK_TTL_MS = 2 * 60 * 60 * 1000;
 
 let currentEnabled = false;
 let currentOnHistory = false;
+let currentRestoring = false;
 
 const $ = (id) => document.getElementById(id);
 const t = (key, subs) => chrome.i18n.getMessage(key, subs) || key;
@@ -55,6 +56,9 @@ function setStatusLocal(text) {
 }
 
 function renderStatus(st) {
+  currentRestoring = !!(
+    st && (st.kind === 'searching' || st.kind === 'flying')
+  );
   const dot = $('status-dot');
   if (st && st.text) {
     $('status').textContent = st.text;
@@ -77,17 +81,44 @@ function renderStats(stats) {
   }
 }
 
+let lastThumbId = null;
+
 function renderSaved(anchor, manual) {
-  if (anchor && anchor.savedAt) {
-    if (manual) {
-      $('saved').textContent = anchor.section
-        ? t('popupSavedManual', [fmtTime(anchor.savedAt), anchor.section])
-        : t('popupSavedManualNoSection', [fmtTime(anchor.savedAt)]);
+// 行き先の動画（タイトルとサムネイル）。ボタンの戻り先と一致させる。
+  const row = $('cp-row');
+  const thumb = $('cp-thumb');
+  const title = anchor && anchor.title ? anchor.title : '';
+  const videoId = anchor && anchor.videoId ? anchor.videoId : null;
+  if (title || videoId) {
+    row.hidden = false;
+    $('cp-title').textContent = title;
+    if (videoId) {
+      if (videoId !== lastThumbId) {
+        lastThumbId = videoId;
+        thumb.hidden = false;
+        thumb.onerror = () => {
+          thumb.hidden = true;
+        };
+        thumb.src = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+      }
     } else {
-      $('saved').textContent = anchor.section
-        ? t('popupSavedAt', [fmtTime(anchor.savedAt), anchor.section])
-        : t('popupSavedAtNoSection', [fmtTime(anchor.savedAt)]);
+      thumb.hidden = true;
+      lastThumbId = null;
     }
+  } else {
+    row.hidden = true;
+    lastThumbId = null;
+  }
+
+  if (anchor && anchor.savedAt) {
+    const kind = manual
+      ? 'Manual'
+      : anchor.kind && anchor.kind.startsWith('click')
+        ? 'Click'
+        : 'Scroll';
+    $('saved').textContent = anchor.section
+      ? t(`popupSaved${kind}`, [fmtTime(anchor.savedAt), anchor.section])
+      : t(`popupSaved${kind}NoSection`, [fmtTime(anchor.savedAt)]);
   } else {
     $('saved').textContent = t('popupNoSaved');
   }
@@ -124,19 +155,33 @@ async function refreshSaved() {
   renderSaved(anchor, !!manual);
   $('clear-manual').hidden = !manual;
   const resumeBtn = $('resume');
+  const resumeWrap = $('resume-wrap');
+  // 復元中は、戻るボタンを中止ボタンに切り替える
+  if (currentRestoring) {
+    resumeBtn.disabled = false;
+    resumeBtn.textContent = t('popupCancelRestore');
+    resumeBtn.classList.add('cancel');
+    resumeWrap.title = '';
+    return;
+  }
+  resumeBtn.textContent = t('popupResume');
+  resumeBtn.classList.remove('cancel');
+// 押せない理由は注記行ではなく、ボタンのホバーで出す。
+// disabled なボタン自体はホバーを受けないため、包む要素に付ける。
   if (!anchor) {
     resumeBtn.disabled = true;
-    $('resume-note').textContent = '';
+    resumeWrap.title = '';
   } else if (!currentEnabled && !manual) {
     resumeBtn.disabled = true;
-    $('resume-note').textContent = t('popupResumeOff');
+    resumeWrap.title = t('popupResumeOff');
   } else if (!currentOnHistory) {
     resumeBtn.disabled = true;
-    $('resume-note').textContent = t('popupResumeNeedHistory');
+    resumeWrap.title = t('popupResumeNeedHistory');
   } else {
     resumeBtn.disabled = false;
-    $('resume-note').textContent = '';
+    resumeWrap.title = '';
   }
+  if (!currentRestoring) $('resume-note').textContent = '';
 }
 
 async function refreshDynamic() {
@@ -179,10 +224,9 @@ async function init() {
     if (area !== 'local') return;
     if (changes[STATUS_KEY]) {
       renderStatus(changes[STATUS_KEY].newValue);
-      // 復元が終わったら、ボタンの下の「飛んでいます…」も消して
-      // ボタンの状態を戻す（終わった状態に合わせて再描画する）
-      const kind = changes[STATUS_KEY].newValue && changes[STATUS_KEY].newValue.kind;
-      if (kind === 'restored' || kind === 'failed') refreshSaved();
+      // 状態が変わったらボタンの表示も合わせる（復元中は中止ボタン、
+      // 終わったら「飛んでいます…」の注記を消して通常に戻す）
+      refreshSaved();
     }
     if (changes[STATS_KEY]) renderStats(changes[STATS_KEY].newValue);
     if (changes[STORAGE_KEY] || changes[CLICK_KEY] || changes[MANUAL_KEY]) {
@@ -199,6 +243,24 @@ async function init() {
   );
   await refreshSaved();
   resumeBtn.addEventListener('click', async () => {
+    if (currentRestoring) {
+      // 中止は履歴タブすべてへ送る（復元中のタブがどれでも届くように）
+      try {
+        const tabs = await chrome.tabs.query({
+          url: 'https://www.youtube.com/feed/history*',
+        });
+        for (const tb of tabs) {
+          chrome.tabs.sendMessage(
+            tb.id,
+            { type: 'povp-cancel-restore' },
+            () => void chrome.runtime.lastError
+          );
+        }
+      } catch {
+        /* 届かなくても状態表示の更新で追従する */
+      }
+      return;
+    }
     resumeBtn.disabled = true;
     $('resume-note').textContent = t('popupResuming');
     try {

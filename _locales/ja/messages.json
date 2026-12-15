@@ -15,6 +15,10 @@
     "description": "Context menu item: drop a manual checkpoint at the right-clicked history entry",
     "message": "チェックポイントをドロップ"
   },
+  "popupCancelRestore": {
+    "description": "Popup: stop the running restore (also the pill cancel button label)",
+    "message": "中止する"
+  },
   "popupClearManual": {
     "description": "Popup: clear the manual checkpoint",
     "message": "手動チェックポイントを消す"
@@ -79,13 +83,21 @@
     "description": "Popup: manual checkpoint saved at time",
     "message": "$1 の手動チェックポイント"
   },
-  "popupSavedAt": {
-    "description": "Popup: saved at time, near section",
-    "message": "$1 のチェックポイント（$2 付近）"
+  "popupSavedClick": {
+    "description": "Popup: click checkpoint saved at time, near section",
+    "message": "$1 のクリックのチェックポイント（$2 付近）"
   },
-  "popupSavedAtNoSection": {
-    "description": "Popup: saved at time",
-    "message": "$1 のチェックポイント"
+  "popupSavedClickNoSection": {
+    "description": "Popup: click checkpoint saved at time",
+    "message": "$1 のクリックのチェックポイント"
+  },
+  "popupSavedScroll": {
+    "description": "Popup: last scroll position saved at time, near section",
+    "message": "$1 の前回の位置（$2 付近）"
+  },
+  "popupSavedScrollNoSection": {
+    "description": "Popup: last scroll position saved at time",
+    "message": "$1 の前回の位置"
   },
   "popupStatsLine": {
     "description": "Popup: detected entries line",
@@ -122,6 +134,10 @@
   "statusNotFound": {
     "description": "Status: not found",
     "message": "ポイントが見つかりませんでした"
+  },
+  "statusCancelled": {
+    "description": "Status: restore cancelled by the user",
+    "message": "ポイント探しを中止しました"
   },
   "statusPruned": {
     "description": "Status: pruned",

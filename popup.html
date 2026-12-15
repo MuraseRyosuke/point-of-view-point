@@ -221,6 +221,26 @@
     from { opacity: 0; transform: translateY(4px); }
   }
   .saved-text { line-height: 1.55; font-weight: 500; font-size: 13.5px; }
+  /* 行き先の動画（サムネイル＋タイトル） */
+  .cp-row { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+  .cp-thumb {
+    width: 112px;
+    height: 63px;
+    object-fit: cover;
+    border-radius: 12px;
+    background: var(--surface-container-high);
+    flex: none;
+  }
+  .cp-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
   button.resume {
     width: 100%;
     height: 42px;
@@ -236,6 +256,11 @@
       background-color 0.18s var(--calm), color 0.18s var(--calm);
   }
   button.resume:hover:not(:disabled) { filter: brightness(1.07); }
+  /* 復元中の中止ボタン（主ボタンと見分けがつくよう一段落とす） */
+  button.resume.cancel {
+    background: var(--surface-container-high);
+    color: var(--on-surface);
+  }
   button.resume:active:not(:disabled) { transform: scale(0.98); }
   button.resume:disabled {
     background: color-mix(in srgb, var(--on-surface) 10%, transparent);
@@ -243,10 +268,12 @@
     cursor: default;
   }
   .resume-note { margin-top: 8px; }
+  .resume-note:empty { display: none; }
 
+  /* 手動チェックポイントの消去。本文の左端に揃える（右に浮かせない） */
   .text-btn {
     display: block;
-    margin: 8px 0 0 auto;
+    margin: 6px auto 0 -10px;
     background: none;
     border: none;
     color: var(--primary);
@@ -305,9 +332,15 @@
   </div>
 
   <section id="panel-checkpoint">
+    <div class="cp-row" id="cp-row" hidden>
+      <img class="cp-thumb" id="cp-thumb" alt="" hidden>
+      <div class="cp-title" id="cp-title"></div>
+    </div>
     <div class="saved-text" id="saved">—</div>
     <button type="button" class="text-btn" id="clear-manual" data-i18n="popupClearManual" hidden>手動チェックポイントを消す</button>
-    <button class="resume" id="resume" data-i18n="popupResume">チェックポイントに戻る</button>
+    <div id="resume-wrap">
+      <button class="resume" id="resume" data-i18n="popupResume">チェックポイントに戻る</button>
+    </div>
     <div class="note resume-note" id="resume-note"></div>
   </section>
 

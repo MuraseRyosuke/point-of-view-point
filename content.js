@@ -11,11 +11,25 @@
 //   - 位置記憶は既定で OFF。ON の間だけ保存も復元も行い、OFF に
 //     すると保存済みアンカーは消去する。ON にした瞬間も以前の
 //     アンカーは消去し、そこからだけを覚える。
-//   - アンカーは2種類。クリックアンカー (CLICK_KEY) はクリック時に
-//     「次の動画最大6件の並び＋日付セクション＋概算の深さ」を保存し、
-//     有効期限は2時間。スクロールアンカー (STORAGE_KEY) は現在位置を
-//     随時保存する。キーを分けるのは、スクロール保存がクリック保存を
+//   - 目印は3種類。クリックのチェックポイント (CLICK_KEY) は動画を
+//     クリックした瞬間に「次の動画最大6件の並び＋日付セクション＋
+//     概算の深さ＋クリックした動画のタイトル」を保存する。前回の位置
+//     (STORAGE_KEY) はスクロール中の先頭エントリからの並びを随時
+//     保存する。手動チェックポイント (MANUAL_KEY) は右クリックで
+//     明示的に置く。キーを分けるのは、スクロール保存がクリック保存を
 //     上書きして復元が起動しなくなる事故（v0.12 で確認）への対策。
+//   - クリックのチェックポイントにだけ有効期限（2時間）があるのは、
+//     役割が「いま開いた動画から戻るための短期の帰り道」だから。
+//     期限がないと、古いクリック位置が新しいスクロール位置より
+//     優先され続けて、ボタンの行き先が実感とずれる。2時間という
+//     数字自体は「同じ作業の続き」とみなせる範囲の目安で、長めの
+//     動画を見て戻るには十分で、翌日に持ち越すほどは長くない。
+//     長く残したい目印は手動チェックポイント（失効なし）の役割。
+//   - ポップアップの「チェックポイントに戻る」の優先順位は
+//     手動 → 期限内のクリック → 前回の位置。ポップアップには
+//     その行き先のタイトルとサムネイルを表示する（サムネイルは
+//     動画 ID から YouTube の画像サーバーで取得する。拡張機能が
+//     行う唯一の外部取得）。
 //   - 復元はラウンド制（最大3周）: 探索してワープし、着地が約7秒
 //     保持されるまで成功としない。YouTube が DOM を作り直して着地が
 //     消えたら、現在の DOM から探索し直す。
@@ -32,6 +46,8 @@
 //     ない）ため、使う場合だけポップアップで opt-in する。
 //   - UI はポップアップが担う。ページ内は復元中だけ小さなピルを
 //     出し、ツールバーのバッジとツールチップがその代替になる。
+//     復元はピルの×、ポップアップの中止ボタン、Esc キーで
+//     中止できる（目印は消えず、ボタンから再試行できる）。
 //     状態は STATUS_KEY に書き、ポップアップが表示する。
 //   - 「新しいタブで開く」(NEWTAB_KEY、任意・既定 OFF): ON の間、
 //     履歴での通常クリックは履歴タブを残したまま、動画を
@@ -76,11 +92,14 @@
   const RESTORE_KEEP_TAIL = 150;   // 復元の探索中に残しておく末尾のエントリ数
 
   let restoring = false;
+  let restoreCancelRequested = false; // 復元の中止依頼（ピル／ポップアップ／Esc）
   let navFinishCount = 0;          // yt-navigate-finish の発火回数（初回は初期表示）
   let enabled = false;             // 既定は OFF。storage から読み込んで確定する
   let openInNewTab = false;        // 既定は OFF。storage から読み込んで確定する
   let lastContextAnchor = null;    // 右クリックされたエントリから作った手動アンカー候補
   let lastShelfHref = null;        // 棚フォールバックで拾った動画リンクの URL
+  let lastShelfTitle = null;       // 棚フォールバックで拾った動画タイトル（取れた場合）
+  let lastShelfVideoId = null;     // 棚フォールバックで拾った動画 ID
   let pruneMode = 'off';           // 既定は 'off'。storage から読み込んで確定する
   let prunedTotal = 0;             // このページで軽量化した件数
   let pruneStatusShown = false;
@@ -124,6 +143,34 @@
       }
     }
     return ids;
+  }
+
+// ポップアップ表示用の動画タイトル。取れなければ null。
+// 長すぎるタイトルは保存時に切り詰める（表示は CSS でも省略する）。
+  function cleanTitle(s) {
+    if (!s) return null;
+    const text = String(s).replace(/\s+/g, ' ').trim();
+    return text ? text.slice(0, 120) : null;
+  }
+
+  function titleOf(el) {
+    if (!el || !el.querySelector) return null;
+    const selectors = [
+      'a#video-title',
+      '#video-title-link',
+      '#video-title',
+      'h3 a',
+      '.yt-lockup-metadata-view-model__title',
+    ];
+    for (const sel of selectors) {
+      const n = el.querySelector(sel);
+      if (!n) continue;
+      const text =
+        cleanTitle(n.getAttribute && n.getAttribute('title')) ||
+        cleanTitle(n.textContent);
+      if (text) return text;
+    }
+    return null;
   }
 
   function getEntries() {
@@ -250,17 +297,31 @@
           '.pill{display:flex;align-items:center;gap:8px;' +
           'background:rgba(18,18,20,0.88);color:#fff;' +
           'font:13px/1.4 system-ui,-apple-system,sans-serif;' +
-          'padding:8px 14px;border-radius:999px;' +
+          'padding:8px 8px 8px 14px;border-radius:999px;' +
           'box-shadow:0 4px 16px rgba(0,0,0,0.35);}' +
           '.dot{width:8px;height:8px;border-radius:50%;' +
           'background:#1b7fd4;flex:none;animation:pulse 1.1s ease-in-out infinite;}' +
-          '@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.35}}';
+          '@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.35}}' +
+          '.cancel{pointer-events:auto;flex:none;width:24px;height:24px;' +
+          'border:0;border-radius:50%;background:rgba(255,255,255,0.14);' +
+          'color:#fff;font-size:14px;line-height:1;cursor:pointer;' +
+          'display:flex;align-items:center;justify-content:center;padding:0;}' +
+          '.cancel:hover{background:rgba(255,255,255,0.28);}';
         const wrap = document.createElement('div');
         wrap.className = 'pill';
         const dot = document.createElement('span');
         dot.className = 'dot';
         pillTextEl = document.createElement('span');
-        wrap.append(dot, pillTextEl);
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'cancel';
+        cancelBtn.textContent = '×';
+        cancelBtn.title = t('popupCancelRestore');
+        cancelBtn.setAttribute('aria-label', t('popupCancelRestore'));
+        cancelBtn.addEventListener('click', () => {
+          restoreCancelRequested = true;
+        });
+        wrap.append(dot, pillTextEl, cancelBtn);
         shadow.append(style, wrap);
         document.documentElement.appendChild(pillHost);
       }
@@ -377,6 +438,12 @@
         sendResponse({ ok: true });
         return;
       }
+      // ポップアップの中止ボタンからの依頼
+      if (msg.type === 'povp-cancel-restore') {
+        restoreCancelRequested = true;
+        sendResponse({ ok: true });
+        return;
+      }
       if (msg.type !== 'povp-resume') return;
       (async () => {
         if (!isHistoryPage()) {
@@ -433,6 +500,8 @@
     let hasVideoLink = false;
     let crossesShadow = false;
     lastShelfHref = null;
+    lastShelfTitle = null;
+    lastShelfVideoId = null;
     try {
       const path = ev.composedPath ? ev.composedPath() : [];
       for (const n of path) {
@@ -442,7 +511,13 @@
           /watch\?v=|\/shorts\//.test(n.getAttribute('href') || '')
         ) {
           hasVideoLink = true;
-          if (!lastShelfHref && n.href) lastShelfHref = n.href;
+          if (!lastShelfHref && n.href) {
+            lastShelfHref = n.href;
+            lastShelfVideoId = idFromLink(n);
+            lastShelfTitle =
+              cleanTitle(n.getAttribute('title')) ||
+              cleanTitle(n.getAttribute('aria-label'));
+          }
         }
         if (n.getRootNode && n.getRootNode() instanceof ShadowRoot) {
           crossesShadow = true;
@@ -488,6 +563,8 @@
           section: sectionLabelOf(entries[anchorIdx].el),
           approxIndex: anchorIdx,
           savedAt: Date.now(),
+          ...(lastShelfVideoId ? { videoId: lastShelfVideoId } : {}),
+          ...(lastShelfTitle ? { title: lastShelfTitle } : {}),
           // 新しいタブで開くクリックなら、ボタンで戻る専用の目印にする
           ...(openInNewTab && isPlainClick(ev) && lastShelfHref
             ? { viaNewTab: true }
@@ -582,6 +659,7 @@
           anchorIdx = Math.max(0, idx - SEQ_LEN);
         }
         if (ids.length) {
+          const clickedTitle = titleOf(entries[idx].el);
           save(
             {
               ids,
@@ -589,6 +667,8 @@
               section: sectionLabelOf(entries[Math.min(anchorIdx, entries.length - 1)].el),
               approxIndex: anchorIdx,
               savedAt: Date.now(),
+              ...(clickedId ? { videoId: clickedId } : {}),
+              ...(clickedTitle ? { title: clickedTitle } : {}),
               ...(viaNewTab ? { viaNewTab: true } : {}),
             },
             CLICK_KEY
@@ -642,12 +722,15 @@
       }
       // 手動の目印は「その動画の位置に戻る」ものなので、クリック
       // アンカー（次の並び）と違い、その動画自身から始まる並びにする
+      const manualTitle = titleOf(entries[idx].el);
       lastContextAnchor = {
         ids,
         kind: 'manual',
         section: sectionLabelOf(entries[idx].el),
         approxIndex: idx,
         savedAt: Date.now(),
+        videoId: ids[0],
+        ...(manualTitle ? { title: manualTitle } : {}),
       };
     },
     true
@@ -678,15 +761,15 @@
         if (topIdx < 0) return;
         const ids = entries.slice(topIdx, topIdx + SEQ_LEN).map((e) => e.id);
         if (ids.length >= 2) {
-          const prev = await load();
+          const topTitle = titleOf(entries[topIdx].el);
           save({
             ids,
             kind: 'scroll',
             section: sectionLabelOf(entries[topIdx].el),
             approxIndex: topIdx,
             savedAt: Date.now(),
-            // クリック由来の復帰待ちはスクロール保存で消さない
-            pendingRestore: !!(prev && prev.pendingRestore),
+            videoId: ids[0],
+            ...(topTitle ? { title: topTitle } : {}),
           });
         }
         await pruneAbove(topIdx);
@@ -823,6 +906,7 @@
   async function restore(anchor) {
     if (restoring || !anchor || !anchor.ids || !anchor.ids.length) return false;
     restoring = true;
+    restoreCancelRequested = false;
     setStatus(t('statusSearching'), 'searching');
     notifyRestoring(true);
     showPill(t('statusSearching'));
@@ -840,6 +924,10 @@
         let lastCount = -1;
         let stagnant = 0;
         for (let attempt = 0; attempt < MAX_LOAD_ATTEMPTS; attempt++) {
+          if (restoreCancelRequested) {
+            setStatus(t('statusCancelled'), 'info');
+            return false;
+          }
           if (!isHistoryPage()) return false;
           const entries = getEntries();
           if (entries.length === lastCount) {
@@ -887,6 +975,10 @@
         let held = true;
         for (let s = 0; s < SETTLE_CHECKS; s++) {
           await sleep(600);
+          if (restoreCancelRequested) {
+            setStatus(t('statusCancelled'), 'info');
+            return false;
+          }
           if (!isHistoryPage()) return false;
           if (!targetEl.isConnected) {
             const now = getEntries();
@@ -968,21 +1060,14 @@
       '[Point of View Point] history ready. entries =',
       getEntries().length,
       '/ anchor =',
-      anchor ? `${anchor.kind} / pendingRestore = ${anchor.pendingRestore}` : 'none'
+      anchor ? anchor.kind : 'none'
     );
     if (!anchor) return;
-    if ((anchor.pendingRestore && mayAutoRestore) || navType === 'back_forward' || document.wasDiscarded) {
-      // 誤爆クリック→戻る、タブが破棄されて再読み込みされた、のケース:
-      // 本人の操作で離れたわけではないので、無言で自動復元する
-      setTimeout(async () => {
-        const ok = await restore(anchor);
-        if (ok) {
-          const a = await load();
-          if (a) {
-            a.pendingRestore = false;
-            save(a);
-          }
-        }
+    if (navType === 'back_forward' || document.wasDiscarded) {
+      // 戻る/進むのフル遷移、タブが破棄されて再読み込みされた、の
+      // ケース：本人の操作で離れたわけではないので、無言で自動復元する
+      setTimeout(() => {
+        void restore(anchor);
       }, 600);
     }
     // それ以外（通常の開き直し）では勝手に飛ばない。続きから戻るのは
@@ -1007,6 +1092,11 @@
   // 履歴遷移（popstate）と bfcache 復帰（pageshow）でも同じ確認を行う。
   // pageshow は初期表示でも発火するので、bfcache からの復帰
   // （persisted）のときだけ「戻ってきた」とみなす。
+  // 復元中は Esc キーでも中止できる（ピルが隠されている場合の受け皿）
+  window.addEventListener('keydown', (ev) => {
+    if (restoring && ev.key === 'Escape') restoreCancelRequested = true;
+  });
+
   window.addEventListener('popstate', () => {
     setTimeout(() => onHistoryReady(true), 300);
   });

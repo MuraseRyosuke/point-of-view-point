@@ -15,6 +15,10 @@
     "description": "Context menu item: drop a manual checkpoint at the right-clicked history entry",
     "message": "Drop a checkpoint here"
   },
+  "popupCancelRestore": {
+    "description": "Popup: stop the running restore (also the pill cancel button label)",
+    "message": "Stop"
+  },
   "popupClearManual": {
     "description": "Popup: clear the manual checkpoint",
     "message": "Clear manual checkpoint"
@@ -79,13 +83,21 @@
     "description": "Popup: manual checkpoint saved at time",
     "message": "Manual checkpoint saved at $1"
   },
-  "popupSavedAt": {
-    "description": "Popup: saved at time, near section",
-    "message": "Checkpoint saved at $1 (near $2)"
+  "popupSavedClick": {
+    "description": "Popup: click checkpoint saved at time, near section",
+    "message": "Click checkpoint saved at $1 (near $2)"
   },
-  "popupSavedAtNoSection": {
-    "description": "Popup: saved at time",
-    "message": "Checkpoint saved at $1"
+  "popupSavedClickNoSection": {
+    "description": "Popup: click checkpoint saved at time",
+    "message": "Click checkpoint saved at $1"
+  },
+  "popupSavedScroll": {
+    "description": "Popup: last scroll position saved at time, near section",
+    "message": "Last position saved at $1 (near $2)"
+  },
+  "popupSavedScrollNoSection": {
+    "description": "Popup: last scroll position saved at time",
+    "message": "Last position saved at $1"
   },
   "popupStatsLine": {
     "description": "Popup: detected entries line",
@@ -122,6 +134,10 @@
   "statusNotFound": {
     "description": "Status: not found",
     "message": "That point couldn't be found"
+  },
+  "statusCancelled": {
+    "description": "Status: restore cancelled by the user",
+    "message": "Stopped looking for your point"
   },
   "statusPruned": {
     "description": "Status: pruned",
